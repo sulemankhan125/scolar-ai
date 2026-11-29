@@ -244,7 +244,7 @@ export default function AgentActivity() {
               <div className="aa-progress-block">
                 <div className="aa-progress-label"><strong>{selectedRun.current_step || "Research progress"}</strong><span>{progress}%</span></div>
                 <div className="aa-progress-track"><div style={{ width: `${progress}%` }} /></div>
-                <small>Progress reported by the research agent</small>
+                <small>Overall run progress across discovery, analysis and saving. The step title above shows the current paper count.</small>
               </div>
 
               {selectedHasIssues && (
