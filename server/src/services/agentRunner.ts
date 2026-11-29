@@ -1,4 +1,4 @@
-﻿
+
 import { getSupabaseAdmin } from "../lib/supabase.js";
 import {
   discoverPapers,
@@ -249,7 +249,8 @@ export async function startResearchRun(
   userId: string,
   query: string,
   topicId: string | null = null,
-  onCreated?: (runId: string) => void
+  onCreated?: (runId: string) => void,
+  triggerType: "manual" | "scheduled" = "manual"
 ) {
   const db = getSupabaseAdmin();
 
@@ -258,7 +259,7 @@ export async function startResearchRun(
     .insert({
       user_id: userId,
       topic_id: topicId,
-      trigger_type: "manual",
+      trigger_type: triggerType,
       status: "queued",
       current_step: "Preparing research"
     })
