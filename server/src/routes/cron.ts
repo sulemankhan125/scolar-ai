@@ -1,4 +1,4 @@
-﻿
+
 import { Router } from "express";
 import { waitUntil } from "@vercel/functions";
 import { timingSafeEqual } from "node:crypto";
@@ -18,7 +18,7 @@ function validCronSecret(header: string | undefined): boolean {
     timingSafeEqual(supplied, expected);
 }
 
-router.post("/literature-watch", async (req, res) => {
+router.get("/literature-watch", async (req, res) => {
   if (!validCronSecret(req.headers.authorization)) {
     return res.status(401).json({
       error: "Invalid scheduler authorization."
@@ -60,7 +60,7 @@ router.post("/literature-watch", async (req, res) => {
 
       const query = topic.search_query || topic.name;
 
-      const task = startResearchRun(topic.user_id, query, topic.id)
+      const task = startResearchRun(topic.user_id, query, topic.id, undefined, "scheduled")
         .then(() => undefined)
         .catch((runError: unknown) => {
           console.error(
