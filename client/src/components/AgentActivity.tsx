@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Activity, AlertCircle, CheckCircle2, Clock3, LoaderCircle,
   PauseCircle, RefreshCw, ShieldCheck, XCircle
@@ -157,7 +157,9 @@ export default function AgentActivity() {
   }
 
   const activeCount = runs.filter(run => activeStatuses.includes(run.status)).length;
+  const partialCount = runs.filter(run => run.status === "completed" && Boolean(run.error_message)).length;
   const progress = Math.max(0, Math.min(100, Number(selectedRun?.progress ?? 0)));
+  const selectedHasIssues = selectedRun?.status === "completed" && Boolean(selectedRun.error_message);
 
   return (
     <section className="aa-page">
@@ -183,7 +185,8 @@ export default function AgentActivity() {
       <div className="aa-summary">
         <div><span>All research runs</span><strong>{runs.length}</strong></div>
         <div><span>Currently active</span><strong>{activeCount}</strong></div>
-        <div><span>Completed</span><strong>{runs.filter(run => run.status === "completed").length}</strong></div>
+        <div><span>Completed cleanly</span><strong>{runs.filter(run => run.status === "completed" && !run.error_message).length}</strong></div>
+        <div><span>Completed with issues</span><strong>{partialCount}</strong></div>
         <div><span>Failed</span><strong>{runs.filter(run => run.status === "failed").length}</strong></div>
       </div>
 
@@ -235,7 +238,7 @@ export default function AgentActivity() {
             <>
               <div className="aa-panel-heading">
                 <div><h2>Run details</h2><p>Run ID: {selectedRun.id}</p></div>
-                <span className={`aa-status-pill ${selectedRun.status}`}>{selectedRun.status.replaceAll("_", " ")}</span>
+                <span className={`aa-status-pill ${selectedHasIssues ? "partial" : selectedRun.status}`}>{selectedHasIssues ? "completed with issues" : selectedRun.status.replaceAll("_", " ")}</span>
               </div>
 
               <div className="aa-progress-block">
@@ -243,6 +246,13 @@ export default function AgentActivity() {
                 <div className="aa-progress-track"><div style={{ width: `${progress}%` }} /></div>
                 <small>Progress reported by the research agent</small>
               </div>
+
+              {selectedHasIssues && (
+                <div className="aa-warning" role="status">
+                  <AlertCircle size={17} />
+                  <div><strong>Research completed with issues</strong><p>Some provider, Gemini analysis or saving steps failed. Review the issue details below; only successful analyses were saved.</p></div>
+                </div>
+              )}
 
               {selectedRun.summary && (
                 <div className="aa-result-block">
@@ -252,7 +262,7 @@ export default function AgentActivity() {
               )}
 
               {selectedRun.error_message && (
-                <div className="aa-error aa-run-error"><AlertCircle size={17} /><span>{selectedRun.error_message}</span></div>
+                <div className={`aa-error aa-run-error ${selectedHasIssues ? "aa-issue-details" : ""}`}><AlertCircle size={17} /><div><strong>{selectedHasIssues ? "Reported issues" : "Run error"}</strong><pre>{selectedRun.error_message}</pre></div></div>
               )}
 
               <div className="aa-metadata">
