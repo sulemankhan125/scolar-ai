@@ -1,4 +1,6 @@
-﻿import { Router } from "express";
+﻿
+import { Router } from "express";
+import { waitUntil } from "@vercel/functions";
 import { timingSafeEqual } from "node:crypto";
 import { env } from "../config/env.js";
 import { getSupabaseAdmin } from "../lib/supabase.js";
@@ -18,7 +20,9 @@ function validCronSecret(header: string | undefined): boolean {
 
 router.post("/literature-watch", async (req, res) => {
   if (!validCronSecret(req.headers.authorization)) {
-    return res.status(401).json({ error: "Invalid scheduler authorization." });
+    return res.status(401).json({
+      error: "Invalid scheduler authorization."
+    });
   }
 
   try {
@@ -35,6 +39,7 @@ router.post("/literature-watch", async (req, res) => {
 
     const started: string[] = [];
     const skipped: string[] = [];
+    const backgroundRuns: Promise<void>[] = [];
 
     for (const topic of topics ?? []) {
       const { data: activeRun, error: runError } = await supabase
@@ -55,7 +60,8 @@ router.post("/literature-watch", async (req, res) => {
 
       const query = topic.search_query || topic.name;
 
-      void startResearchRun(topic.user_id, query, topic.id)
+      const task = startResearchRun(topic.user_id, query, topic.id)
+        .then(() => undefined)
         .catch((runError: unknown) => {
           console.error(
             `Scheduled research failed for topic ${topic.id}:`,
@@ -63,10 +69,16 @@ router.post("/literature-watch", async (req, res) => {
           );
         });
 
+      backgroundRuns.push(task);
       started.push(topic.id);
     }
 
-    res.status(202).json({
+    // Keep scheduled research tasks alive after the trigger responds.
+    if (backgroundRuns.length > 0) {
+      waitUntil(Promise.all(backgroundRuns));
+    }
+
+    return res.status(202).json({
       success: true,
       message: "Literature watch trigger accepted.",
       topics_found: topics?.length ?? 0,
@@ -77,7 +89,9 @@ router.post("/literature-watch", async (req, res) => {
     });
   } catch (error) {
     console.error("Literature watch trigger failed:", error);
-    res.status(500).json({ error: "Could not start scheduled literature watch." });
+    return res.status(500).json({
+      error: "Could not start scheduled literature watch."
+    });
   }
 });
 

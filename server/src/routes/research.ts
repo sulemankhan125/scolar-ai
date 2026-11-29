@@ -1,4 +1,6 @@
-﻿import { Router, type Request, type Response } from "express";
+﻿
+import { Router, type Request, type Response } from "express";
+import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import { getSupabaseAdmin } from "../lib/supabase.js";
@@ -41,8 +43,7 @@ router.post("/", async (req: Request, res: Response) => {
     }
   }
 
-  // The runner sends the initial response once the run is persisted.
-  void startResearchRun(
+  const runPromise = startResearchRun(
     userId,
     parsed.data.query,
     parsed.data.topicId ?? null,
@@ -56,6 +57,8 @@ router.post("/", async (req: Request, res: Response) => {
       }
     }
   ).catch((error: unknown) => {
+    console.error("Research run failed:", error);
+
     if (!res.headersSent) {
       res.status(500).json({
         error: "Could not start research run",
@@ -63,6 +66,9 @@ router.post("/", async (req: Request, res: Response) => {
       });
     }
   });
+
+  // Keep the serverless invocation alive after the HTTP response.
+  waitUntil(runPromise);
 });
 
 // List the authenticated user's research runs.
