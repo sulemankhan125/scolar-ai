@@ -10,6 +10,7 @@ import "./ReadingBrief.css";
 
 type BriefContent = {
   overview?: string;
+  sourceNote?: string;
   importantDevelopments?: string[];
   recommendedReading?: { title: string; reason: string }[];
   researchGaps?: string[];
@@ -156,6 +157,10 @@ export default function ReadingBrief() {
                 </div>
                 <span className="rb-generated">Generated {new Date(selected.generated_at).toLocaleDateString()}</span>
               </div>
+
+              {content?.sourceNote && (
+                <div className="rb-alert rb-info"><BookOpen size={16} /> {content.sourceNote}</div>
+              )}
 
               <section className="rb-section rb-overview">
                 <div className="rb-section-title"><TrendingUp size={19} /><h3>Weekly overview</h3></div>
