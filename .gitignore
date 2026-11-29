@@ -10,3 +10,5 @@ server/dist/
 # Local archive files
 /client/public.zip
 /server/package.zip
+
+SCOLAR-WORKSPACE-AUDIT.txt
