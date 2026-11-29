@@ -110,7 +110,7 @@ function AuthScreen() {
             <div className="quote-rule" />
             <span>RESEARCH, WITH CLARITY.</span>
           </div>
-          <span className="side-version">SCOLAR AI Â· RESEARCH & STUDY</span>
+          <span className="side-version">SCOLAR AI · RESEARCH & STUDY</span>
         </div>
       </main>
     );
@@ -132,7 +132,7 @@ function AuthScreen() {
           <div className="form-icon"><ShieldCheck size={22} /></div>
           <span className="eyebrow">{mode === "signin" ? "WELCOME BACK" : "GET STARTED"}</span>
           <h2>{mode === "signin" ? "Sign in to your workspace" : "Create your workspace"}</h2>
-          <p className="muted">{mode === "signin" ? "Pick up where your research left off." : "A few details and youâ€™re ready to begin."}</p>
+          <p className="muted">{mode === "signin" ? "Pick up where your research left off." : "A few details and you're ready to begin."}</p>
           {mode === "signup" && <label>Your name<input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Alex Morgan" autoComplete="name" required /></label>}
           <label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required /></label>
           <label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 6 characters" minLength={6} autoComplete={mode === "signin" ? "current-password" : "new-password"} required /></label>
@@ -269,22 +269,22 @@ function App() {
 
               <section className="section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>A little progress, at a glance</h2></div><button className="text-button" onClick={loadWorkspace}>{loading ? <LoaderCircle size={15} className="spin" /> : "Refresh"} <ArrowUpRight size={15} /></button></section>
               <section className="stats-grid">
-                <div className="stat-card"><div className="stat-top"><span>Research topics</span><div className="stat-icon violet"><Target size={18} /></div></div><strong>{loading ? "â€”" : stats.topics}</strong><small>Topics you're following</small></div>
-                <div className="stat-card"><div className="stat-top"><span>Saved papers</span><div className="stat-icon blue"><BookOpen size={18} /></div></div><strong>{loading ? "â€”" : stats.papers}</strong><small>In your research library</small></div>
-                <div className="stat-card"><div className="stat-top"><span>Upcoming deadlines</span><div className="stat-icon amber"><CalendarDays size={18} /></div></div><strong>{loading ? "â€”" : stats.deadlines}</strong><small>Still to be completed</small></div>
-                <div className="stat-card"><div className="stat-top"><span>Agent runs</span><div className="stat-icon green"><Activity size={18} /></div></div><strong>{loading ? "â€”" : stats.runs}</strong><small>Research sessions recorded</small></div>
+                <div className="stat-card"><div className="stat-top"><span>Research topics</span><div className="stat-icon violet"><Target size={18} /></div></div><strong>{loading ? "—" : stats.topics}</strong><small>Topics you're following</small></div>
+                <div className="stat-card"><div className="stat-top"><span>Saved papers</span><div className="stat-icon blue"><BookOpen size={18} /></div></div><strong>{loading ? "—" : stats.papers}</strong><small>In your research library</small></div>
+                <div className="stat-card"><div className="stat-top"><span>Upcoming deadlines</span><div className="stat-icon amber"><CalendarDays size={18} /></div></div><strong>{loading ? "—" : stats.deadlines}</strong><small>Still to be completed</small></div>
+                <div className="stat-card"><div className="stat-top"><span>Agent runs</span><div className="stat-icon green"><Activity size={18} /></div></div><strong>{loading ? "—" : stats.runs}</strong><small>Research sessions recorded</small></div>
               </section>
 
               <section className="lower-grid">
                 <div className="panel recent-panel"><div className="panel-heading"><div><h3>Recently discovered</h3><p>Your latest papers will appear here.</p></div><button className="icon-button" onClick={() => setSection("Research Library")} aria-label="Open research library"><ArrowUpRight size={18} /></button></div>
-                  {papers.length ? <div className="paper-list">{papers.map(paper => <article className="paper-row" key={paper.id}><div className="paper-icon"><FileText size={18} /></div><div className="paper-info"><strong>{paper.title}</strong><small>{paper.authors?.slice(0, 3).join(", ") || paper.source || "Academic source"}{paper.publication_date ? ` Â· ${paper.publication_date}` : ""}</small></div><span className="paper-status">{paper.status || "Discovered"}</span></article>)}</div> : <div className="empty-state"><div className="empty-icon"><Library size={21} /></div><strong>Your library starts here</strong><p>When you discover or save academic papers, theyâ€™ll appear in this space.</p><button className="subtle-button" onClick={() => setSection("Literature Watch")}>Explore literature watch <ArrowUpRight size={15} /></button></div>}
+                  {papers.length ? <div className="paper-list">{papers.map(paper => <article className="paper-row" key={paper.id}><div className="paper-icon"><FileText size={18} /></div><div className="paper-info"><strong>{paper.title}</strong><small>{paper.authors?.slice(0, 3).join(", ") || paper.source || "Academic source"}{paper.publication_date ? ` · ${paper.publication_date}` : ""}</small></div><span className="paper-status">{paper.status || "Discovered"}</span></article>)}</div> : <div className="empty-state"><div className="empty-icon"><Library size={21} /></div><strong>Your library starts here</strong><p>When you discover or save academic papers, they’ll appear in this space.</p><button className="subtle-button" onClick={() => setSection("Literature Watch")}>Explore literature watch <ArrowUpRight size={15} /></button></div>}
                 </div>
                 <div className="panel next-panel"><div className="panel-heading"><div><h3>Your next steps</h3><p>A simple way to get started.</p></div><div className="next-icon"><GraduationCap size={19} /></div></div>
                   <div className="step-list"><div className="step-item"><span className="step-number">1</span><div><strong>Add a research topic</strong><p>Tell SCOLAR AI what you're studying.</p></div></div><div className="step-item"><span className="step-number">2</span><div><strong>Discover academic papers</strong><p>Find work from research sources.</p></div></div><div className="step-item"><span className="step-number">3</span><div><strong>Build your reading plan</strong><p>Organize papers, notes and deadlines.</p></div></div></div>
                   <button className="outline-button" onClick={() => setSection("Literature Watch")}>Set up literature watch <ArrowUpRight size={16} /></button>
                 </div>
               </section>
-              <footer className="page-footer"><span><Command size={14} /> SCOLAR AI</span><span>Research with clarity Â· Your work stays yours</span></footer>
+              <footer className="page-footer"><span><Command size={14} /> SCOLAR AI</span><span>Research with clarity · Your work stays yours</span></footer>
             </>
           ) : section === "Literature Watch" ? (
             <LiteratureWatch />
@@ -299,7 +299,7 @@ function App() {
           ) : section === "Reading Brief" ? (
             <ReadingBrief />
           ) : (
-            <section className="coming-page"><div className="coming-icon">{(() => { const Icon = sectionIcon; return <Icon size={25} />; })()}</div><span className="eyebrow">YOUR RESEARCH WORKSPACE</span><h1>{section}</h1><p>This section is part of your SCOLAR AI workspace. We're building it around real research data and useful actionsâ€”not sample content.</p><div className="coming-note"><CheckCircle2 size={18} /><span>Your workspace is connected. This section will be enabled as its features are completed.</span></div><button className="outline-button" onClick={() => setSection("Overview")}>Back to overview <ArrowUpRight size={16} /></button></section>
+            <section className="coming-page"><div className="coming-icon">{(() => { const Icon = sectionIcon; return <Icon size={25} />; })()}</div><span className="eyebrow">YOUR RESEARCH WORKSPACE</span><h1>{section}</h1><p>This section is part of your SCOLAR AI workspace. We're building it around real research data and useful actions—not sample content.</p><div className="coming-note"><CheckCircle2 size={18} /><span>Your workspace is connected. This section will be enabled as its features are completed.</span></div><button className="outline-button" onClick={() => setSection("Overview")}>Back to overview <ArrowUpRight size={16} /></button></section>
           )}
         </div>
       </main>
