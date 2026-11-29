@@ -21,6 +21,7 @@ function paperKey(paper: ResearchPaper): string {
   return `title:${paper.title.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
 }
 
+
 async function mapConcurrent<T, R>(
   items: T[],
   concurrency: number,
@@ -28,24 +29,43 @@ async function mapConcurrent<T, R>(
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let nextIndex = 0;
+  let hasFailed = false;
+  let firstError: unknown;
 
   async function worker() {
-    while (true) {
+    while (!hasFailed) {
       const index = nextIndex++;
+
       if (index >= items.length) return;
-      results[index] = await operation(items[index], index);
+
+      try {
+        results[index] = await operation(items[index], index);
+      } catch (error) {
+        if (!hasFailed) {
+          hasFailed = true;
+          firstError = error;
+        }
+        return;
+      }
     }
   }
 
-  await Promise.all(
-    Array.from(
-      { length: Math.min(concurrency, items.length) },
-      () => worker()
-    )
+  const workerCount = Math.min(
+    Math.max(1, concurrency),
+    items.length
   );
+
+  await Promise.all(
+    Array.from({ length: workerCount }, () => worker())
+  );
+
+  if (hasFailed) {
+    throw firstError;
+  }
 
   return results;
 }
+
 
 async function updateRun(
   runId: string,
@@ -155,7 +175,7 @@ async function savePaper(
 
   let lookup: any = db
     .from("papers")
-    .select("id")
+    .select("id, topic_id")
     .eq("user_id", userId);
 
   if (paper.doi) {
@@ -174,7 +194,7 @@ async function savePaper(
 
   const values = {
     user_id: userId,
-    topic_id: topicId,
+    topic_id: topicId ?? existing?.topic_id ?? null,
     title: paper.title,
     abstract: paper.abstract,
     doi: paper.doi,
@@ -393,12 +413,14 @@ export async function startResearchRun(
         (completedAnalyses / Math.max(candidates.length, 1)) * 35
       );
 
-      progressQueue = progressQueue.then(() =>
-        updateRun(runId, {
-          current_step: `Analysing papers: ${completedAnalyses}/${candidates.length}`,
-          progress
-        })
-      );
+    const analysisCount = completedAnalyses;
+
+progressQueue = progressQueue.then(() =>
+  updateRun(runId, {
+    current_step: `Analysing papers: ${analysisCount}/${candidates.length}`,
+    progress
+  })
+);
 
       await progressQueue;
     });

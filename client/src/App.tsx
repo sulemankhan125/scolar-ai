@@ -1,5 +1,9 @@
 import LiteratureWatch from "./components/LiteratureWatch";
 import AgentActivity from "./components/AgentActivity";
+import ResearchLibrary from "./components/ResearchLibrary";
+import MyNotes from "./components/MyNotes";
+import Deadlines from "./components/Deadlines";
+import ReadingBrief from "./components/ReadingBrief";
 import { useCallback, useEffect, useState } from "react";
 import {
   Activity, ArrowUpRight, BookOpen, CalendarDays, CheckCircle2,
@@ -172,13 +176,13 @@ function App() {
         api<{ data: any[] }>("/topics"),
         api<{ data: Paper[] }>("/papers"),
         api<{ data: any[] }>("/deadlines"),
-        api<{ data: any[] }>("/research-runs")
+        api<{ runs: any[] }>("/research-runs")
       ]);
       setStats({
         topics: topics.data?.length ?? 0,
         papers: library.data?.length ?? 0,
         deadlines: deadlines.data?.filter((item: any) => !item.completed).length ?? 0,
-        runs: runs.data?.length ?? 0
+        runs: runs.runs?.length ?? 0
       });
       setPapers((library.data ?? []).slice(0, 4));
       setNotice("");
@@ -286,6 +290,14 @@ function App() {
             <LiteratureWatch />
           ) : section === "Agent Activity" ? (
             <AgentActivity />
+          ) : section === "Research Library" ? (
+            <ResearchLibrary />
+          ) : section === "My Notes" ? (
+            <MyNotes />
+                   ) : section === "Deadlines" ? (
+            <Deadlines />
+          ) : section === "Reading Brief" ? (
+            <ReadingBrief />
           ) : (
             <section className="coming-page"><div className="coming-icon">{(() => { const Icon = sectionIcon; return <Icon size={25} />; })()}</div><span className="eyebrow">YOUR RESEARCH WORKSPACE</span><h1>{section}</h1><p>This section is part of your SCOLAR AI workspace. We're building it around real research data and useful actionsâ€”not sample content.</p><div className="coming-note"><CheckCircle2 size={18} /><span>Your workspace is connected. This section will be enabled as its features are completed.</span></div><button className="outline-button" onClick={() => setSection("Overview")}>Back to overview <ArrowUpRight size={16} /></button></section>
           )}

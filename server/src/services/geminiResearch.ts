@@ -3,6 +3,7 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { env, requireEnv } from "../config/env.js";
 import type { ResearchPaper } from "./researchProviders.js";
+import { withGeminiRetry } from "./geminiRetry.js";
 
 const analysisSchema = z.object({
   summary: z.string(),
@@ -38,45 +39,45 @@ function parseJson(text: string): unknown {
   return JSON.parse(cleaned);
 }
 
-function isRetryable(error: unknown): boolean {
-  const value = error as {
-    status?: number;
-    code?: number | string;
-    message?: string;
-    error?: { status?: string; code?: number; message?: string };
-  };
+// function isRetryable(error: unknown): boolean {
+//   const value = error as {
+//     status?: number;
+//     code?: number | string;
+//     message?: string;
+//     error?: { status?: string; code?: number; message?: string };
+//   };
 
-  const status = Number(value?.status ?? value?.code ?? value?.error?.code);
-  const message = [
-    value?.message,
-    value?.error?.message,
-    value?.error?.status
-  ].filter(Boolean).join(" ").toLowerCase();
+//   const status = Number(value?.status ?? value?.code ?? value?.error?.code);
+//   const message = [
+//     value?.message,
+//     value?.error?.message,
+//     value?.error?.status
+//   ].filter(Boolean).join(" ").toLowerCase();
 
-  return (
-    [408, 429, 500, 502, 503, 504].includes(status) ||
-    /resource_exhausted|unavailable|overloaded|high demand|rate limit|temporarily unavailable/.test(message)
-  );
-}
+//   return (
+//     [408, 429, 500, 502, 503, 504].includes(status) ||
+//     /resource_exhausted|unavailable|overloaded|high demand|rate limit|temporarily unavailable/.test(message)
+//   );
+// }
 
-async function withGeminiRetry<T>(
-  operation: () => Promise<T>
-): Promise<T> {
-  const maxRetries = 3;
+// async function withGeminiRetry<T>(
+//   operation: () => Promise<T>
+// ): Promise<T> {
+//   const maxRetries = 3;
 
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await operation();
-    } catch (error) {
-      if (!isRetryable(error) || attempt >= maxRetries) {
-        throw error;
-      }
+//   for (let attempt = 0; ; attempt++) {
+//     try {
+//       return await operation();
+//     } catch (error) {
+//       if (!isRetryable(error) || attempt >= maxRetries) {
+//         throw error;
+//       }
 
-      const delay = Math.min(1000 * 2 ** attempt, 8000);
-      await new Promise(resolve => setTimeout(resolve, delay));
-    }
-  }
-}
+//       const delay = Math.min(1000 * 2 ** attempt, 8000);
+//       await new Promise(resolve => setTimeout(resolve, delay));
+//     }
+//   }
+// }
 
 export async function analyzePaper(
   paper: ResearchPaper,
