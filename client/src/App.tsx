@@ -245,7 +245,7 @@ function App() {
               <span className="nav-heading">{group}</span>
               {navigation.filter(item => item.group === group).map(item => {
                 const Icon = item.icon;
-                return <button key={item.label} className={`nav-item ${section === item.label ? "active" : ""}`} onClick={() => { setSection(item.label); setSidebarOpen(false); }}><Icon size={18} strokeWidth={1.8} /><span>{item.label}</span>{item.label === "Agent Activity" && stats.runs > 0 ? <span className="nav-count">{stats.runs}</span> : null}</button>;
+                return <button key={item.label} className={`nav-item ${section === item.label ? "active" : ""}`} onClick={() => { setSection(item.label); setSidebarOpen(false); }}><Icon size={18} strokeWidth={1.8} /><span>{item.label}</span></button>;
               })}
             </div>
           ))}
