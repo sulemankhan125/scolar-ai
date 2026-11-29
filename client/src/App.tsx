@@ -157,6 +157,7 @@ function App() {
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [utilityPanel, setUtilityPanel] = useState<"help" | "settings" | null>(null);
 
   useEffect(() => {
     if (!supabase) { setSessionReady(true); return; }
@@ -195,6 +196,15 @@ function App() {
 
   useEffect(() => { void loadWorkspace(); }, [loadWorkspace]);
 
+  useEffect(() => {
+    if (!utilityPanel) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setUtilityPanel(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [utilityPanel]);
+
   async function startResearch(event: React.FormEvent) {
     event.preventDefault();
     if (!query.trim()) return;
@@ -228,7 +238,7 @@ function App() {
     <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
         <div className="brand-lockup"><div className="brand-mark"><GraduationCap size={22} /></div><strong>SCOLAR<span> AI</span></strong><button className="mobile-close icon-button" onClick={() => setSidebarOpen(false)} aria-label="Close menu"><X size={19} /></button></div>
-        <div className="workspace-switch"><div className="workspace-avatar">R</div><div><strong>My workspace</strong><small>Personal research</small></div><ChevronDown size={15} /></div>
+        <div className="workspace-switch"><div className="workspace-avatar">{firstName.slice(0, 1).toUpperCase()}</div><div><strong>My workspace</strong><small>Personal research</small></div><ChevronDown size={15} /></div>
         <nav className="side-nav" aria-label="Main navigation">
           {(["WORKSPACE", "ORGANIZE", "INSIGHTS"] as const).map(group => (
             <div className="nav-group" key={group}>
@@ -241,8 +251,8 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><p>Find your way around your research workspace.</p><button onClick={() => setNotice("Getting started guidance will be available here.")}>Explore guide <ArrowUpRight size={14} /></button></div>
-          <button className="nav-item settings-item" onClick={() => setNotice("Workspace settings are coming in the next build stage.")}><Settings2 size={18} />Settings</button>
+          <div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><p>Find your way around your research workspace.</p><button onClick={() => setUtilityPanel("help")}>Explore guide <ArrowUpRight size={14} /></button></div>
+          <button className="nav-item settings-item" onClick={() => setUtilityPanel("settings")}><Settings2 size={18} />Settings</button>
           <div className="profile-row"><div className="profile-avatar">{firstName.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><strong>{firstName}</strong><small>{session.user?.email}</small></div><button className="icon-button" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></div>
         </div>
       </aside>
@@ -251,7 +261,7 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu size={20} /></button><div className="breadcrumb">My workspace <span>/</span> <strong>{section}</strong></div></div>
-          <div className="topbar-right"><div className="connection-pill"><span className="status-dot" /> Workspace connected</div><button className="top-avatar" title={session.user?.email}>{firstName.slice(0, 1).toUpperCase()}</button></div>
+          <div className="topbar-right"><div className="connection-pill"><span className="status-dot" /> Workspace connected</div><button className="top-avatar" title="Account settings" aria-label="Open account settings" onClick={() => setUtilityPanel("settings")}>{firstName.slice(0, 1).toUpperCase()}</button></div>
         </header>
 
         <div className="page-content">
@@ -303,6 +313,41 @@ function App() {
           )}
         </div>
       </main>
+
+      {utilityPanel && (
+        <div className="utility-overlay" onMouseDown={event => {
+          if (event.target === event.currentTarget) setUtilityPanel(null);
+        }}>
+          <section className="utility-dialog" role="dialog" aria-modal="true" aria-labelledby="utility-title">
+            <div className="utility-dialog-head">
+              <div>
+                <span className="eyebrow">{utilityPanel === "help" ? "SCOLAR AI GUIDE" : "YOUR ACCOUNT"}</span>
+                <h2 id="utility-title">{utilityPanel === "help" ? "Make the most of your workspace" : "Account & security"}</h2>
+              </div>
+              <button className="icon-button" onClick={() => setUtilityPanel(null)} aria-label="Close dialog"><X size={19} /></button>
+            </div>
+
+            {utilityPanel === "help" ? (
+              <div className="utility-guide">
+                <article><span>01</span><div><strong>Set up Literature Watch</strong><p>Add a research topic and a focused search question. Keep topics active to include them in scheduled monitoring.</p><button onClick={() => { setUtilityPanel(null); setSection("Literature Watch"); }}>Open Literature Watch <ArrowUpRight size={14} /></button></div></article>
+                <article><span>02</span><div><strong>Discover and review papers</strong><p>Start a research run, then review its sources, analysis, saved papers and any reported issues.</p><button onClick={() => { setUtilityPanel(null); setSection("Agent Activity"); }}>View agent activity <ArrowUpRight size={14} /></button></div></article>
+                <article><span>03</span><div><strong>Organize your research</strong><p>Save papers, write notes linked to papers, and track academic deadlines in one workspace.</p><button onClick={() => { setUtilityPanel(null); setSection("Research Library"); }}>Open research library <ArrowUpRight size={14} /></button></div></article>
+                <article><span>04</span><div><strong>Generate a reading brief</strong><p>Generate a brief from your saved research. Check recommendations and source evidence before relying on them.</p><button onClick={() => { setUtilityPanel(null); setSection("Reading Brief"); }}>Open reading brief <ArrowUpRight size={14} /></button></div></article>
+                <p className="utility-safety"><ShieldCheck size={16} /> AI-generated research is assistance, not academic verification. Check original papers and citations before using findings.</p>
+              </div>
+            ) : (
+              <div className="utility-account">
+                <div className="utility-account-row"><span className="workspace-avatar">{firstName.slice(0, 1).toUpperCase()}</span><div><strong>{firstName}</strong><p>{session.user?.email}</p></div></div>
+                <div className="utility-detail"><span>Account status</span><strong><span className="status-dot" /> Signed in</strong></div>
+                <div className="utility-detail"><span>Authentication</span><strong>Supabase Auth</strong></div>
+                <div className="utility-detail"><span>Account created</span><strong>{session.user?.created_at ? new Date(session.user.created_at).toLocaleDateString() : "Not available"}</strong></div>
+                <p className="utility-safety"><ShieldCheck size={16} /> Your workspace is scoped to your signed-in account. Never share your password or API keys.</p>
+                <button className="utility-signout" onClick={() => { setUtilityPanel(null); void signOut(); }}><LogOut size={16} /> Sign out</button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
