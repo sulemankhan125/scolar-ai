@@ -33,7 +33,7 @@ router.get("/literature-watch", async (req, res) => {
       .select("id, user_id, name, search_query")
       .eq("is_active", true)
       .order("updated_at", { ascending: true })
-      .limit(20);
+      .limit(2);
 
     if (error) throw error;
 
@@ -71,6 +71,18 @@ router.get("/literature-watch", async (req, res) => {
 
       backgroundRuns.push(task);
       started.push(topic.id);
+
+      // Rotate the oldest-updated topics through the daily Hobby cron.
+      // This avoids selecting the same first topics on every invocation.
+      const { error: rotateError } = await supabase
+        .from("research_topics")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", topic.id)
+        .eq("user_id", topic.user_id);
+
+      if (rotateError) {
+        console.error(`Could not rotate scheduled topic ${topic.id}:`, rotateError.message);
+      }
     }
 
     // Keep scheduled research tasks alive after the trigger responds.
