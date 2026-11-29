@@ -1,4 +1,4 @@
-﻿import { XMLParser } from "fast-xml-parser";
+import { XMLParser } from "fast-xml-parser";
 import { Keenable } from "keenable";
 import { env } from "../config/env.js";
 
@@ -184,9 +184,16 @@ export interface WebSearchResult {
   snippet: string;
 }
 
+type KeenablePage = {
+  url?: string;
+  title?: string;
+  content?: string;
+  error?: { message?: string; code?: string } | string;
+};
+
 type KeenableClient = {
   search: (query: string) => Promise<unknown>;
-  fetch: (urls: string[]) => Promise<unknown>;
+  fetch: (url: string) => Promise<unknown>;
 };
 
 function getKeenable(): KeenableClient {
@@ -210,20 +217,53 @@ export async function searchWeb(query: string): Promise<WebSearchResult[]> {
   })).filter((item: WebSearchResult) => item.url.startsWith("http"));
 }
 
-export async function extractWebPages(urls: string[]): Promise<unknown> {
-  const safeUrls = urls
-    .filter((url) => {
+export async function extractWebPages(urls: string[]): Promise<Array<{
+  url: string;
+  title: string;
+  content: string;
+  error?: string;
+}>> {
+  const safeUrls = [...new Set(urls)]
+    .filter(url => {
       try {
         const parsed = new URL(url);
-        return parsed.protocol === "https:" || parsed.protocol === "http:";
+        return (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+          !parsed.username && !parsed.password;
       } catch {
         return false;
       }
     })
     .slice(0, 5);
 
-  if (!safeUrls.length) return [];
-  return getKeenable().fetch(safeUrls);
+  const client = getKeenable();
+  const results = await Promise.allSettled(
+    safeUrls.map(url => client.fetch(url))
+  );
+
+  return results.map((result, index) => {
+    const requestedUrl = safeUrls[index];
+
+    if (result.status === "rejected") {
+      return {
+        url: requestedUrl,
+        title: requestedUrl,
+        content: "",
+        error: result.reason instanceof Error ? result.reason.message : "Page extraction failed"
+      };
+    }
+
+    const page = result.value as KeenablePage;
+    const pageError = typeof page?.error === "string"
+      ? page.error
+      : page?.error?.message;
+
+    return {
+      url: typeof page?.url === "string" ? page.url : requestedUrl,
+      title: typeof page?.title === "string" ? page.title : requestedUrl,
+      content: typeof page?.content === "string" ? page.content.slice(0, 12000) : "",
+      ...(pageError ? { error: pageError } : {})
+    };
+  });
 }
 
 export async function discoverPapers(query: string) {
