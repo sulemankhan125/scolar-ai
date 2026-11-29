@@ -116,7 +116,7 @@ export default function LiteratureWatch() {
         <button className="primary-button" onClick={() => setShowForm(v => !v)}><Plus size={17} /> Add a topic</button>
       </div>
 
-      <div className="lw-explainer"><div className="lw-explainer-icon"><Sparkles size={20} /></div><div><strong>Your research, kept up to date.</strong><p>Add a topic in everyday language. Start a research run whenever you're ready to explore academic sources.</p></div></div>
+      <div className="lw-explainer"><div className="lw-explainer-icon"><Sparkles size={20} /></div><div><strong>Your research, kept up to date.</strong><p>Add an active topic and SCOLAR AI will check it on its daily schedule. You can also start an immediate research run whenever you want.</p></div></div>
 
       {error && <div className="lw-alert error" role="alert">{error}<button onClick={() => setError("")}>Dismiss</button></div>}
       {message && <div className="lw-alert success" role="status"><Check size={16} />{message}<button onClick={() => setMessage("")}>Dismiss</button></div>}
