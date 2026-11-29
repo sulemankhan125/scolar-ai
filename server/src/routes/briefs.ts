@@ -1,4 +1,4 @@
-﻿import { Router } from "express";
+import { Router } from "express";
 import { getSupabaseAdmin } from "../lib/supabase.js";
 import { requireAuth } from "../middleware/auth.js";
 import { createWeeklyBrief } from "../services/geminiResearch.js";
@@ -50,16 +50,39 @@ router.post("/generate", async (req, res) => {
 
     if (paperError) throw paperError;
 
-    if (!papers?.length) {
+    // A quiet current week should not make the Reading Brief unusable.
+    // Fall back to the user's most recently discovered library papers.
+    let sourcePapers = papers ?? [];
+    let usedFallbackLibrary = false;
+
+    if (sourcePapers.length === 0) {
+      const { data: recentPapers, error: recentError } = await supabase
+        .from("papers")
+        .select("title, abstract, authors, publication_date, venue, ai_summary, key_findings, limitations, source, source_url, pdf_url, relevance_score")
+        .eq("user_id", userId)
+        .order("discovered_at", { ascending: false })
+        .limit(40);
+
+      if (recentError) throw recentError;
+      sourcePapers = recentPapers ?? [];
+      usedFallbackLibrary = sourcePapers.length > 0;
+    }
+
+    if (sourcePapers.length === 0) {
       return res.status(400).json({
-        error: "No research papers found for this week. Run a literature search first."
+        error: "Your research library is empty. Run a literature search and save papers before generating a reading brief."
       });
     }
 
     const brief = await createWeeklyBrief(
       researchGoal || "General academic research updates",
-      papers
+      sourcePapers
     );
+
+    if (usedFallbackLibrary && brief && typeof brief === "object") {
+      (brief as Record<string, unknown>).sourceNote =
+        "No papers were discovered this week. This brief uses your most recently saved library papers.";
+    }
 
     const { data, error } = await supabase
       .from("weekly_briefs")
