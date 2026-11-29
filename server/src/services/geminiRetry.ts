@@ -1,4 +1,3 @@
-
 export interface GeminiRetryOptions {
   maxRetries?: number;
   baseDelayMs?: number;
@@ -6,38 +5,69 @@ export interface GeminiRetryOptions {
   wait?: (milliseconds: number) => Promise<void>;
 }
 
-export function isRetryableGeminiError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
+type ErrorRecord = Record<string, unknown>;
 
-  const value = error as {
-    status?: number | string;
-    code?: number | string;
-    message?: string;
-    error?: {
-      status?: string | number;
-      code?: number | string;
-      message?: string;
-    };
-  };
+function asRecord(value: unknown): ErrorRecord | undefined {
+  return value && typeof value === "object"
+    ? value as ErrorRecord
+    : undefined;
+}
 
-  const status = Number(
-    value.status ?? value.code ?? value.error?.status ?? value.error?.code
-  );
+function numericStatus(value: unknown): number | undefined {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 100 && parsed <= 599
+    ? parsed
+    : undefined;
+}
 
-  const message = [
-    value.message,
-    value.error?.message,
-    value.error?.status
-  ]
-    .filter(Boolean)
+export function getGeminiErrorStatus(error: unknown): number | undefined {
+  const value = asRecord(error);
+  const nested = asRecord(value?.error);
+  const response = asRecord(value?.response);
+  const candidates = [
+    value?.status,
+    value?.statusCode,
+    value?.code,
+    nested?.status,
+    nested?.statusCode,
+    nested?.code,
+    response?.status
+  ];
+
+  for (const candidate of candidates) {
+    const status = numericStatus(candidate);
+    if (status) return status;
+  }
+
+  return undefined;
+}
+
+function errorText(error: unknown): string {
+  const value = asRecord(error);
+  const nested = asRecord(value?.error);
+  const cause = asRecord(value?.cause);
+
+  return [
+    value?.message,
+    value?.status,
+    value?.code,
+    nested?.message,
+    nested?.status,
+    cause?.message,
+    cause?.code
+  ].filter(item => typeof item === "string" || typeof item === "number")
     .join(" ")
     .toLowerCase();
+}
 
-  return (
-    [408, 429, 500, 502, 503, 504].includes(status) ||
-    /resource_exhausted|unavailable|overloaded|high demand|rate limit|temporarily unavailable/.test(
-      message
-    )
+export function isRetryableGeminiError(error: unknown): boolean {
+  const status = getGeminiErrorStatus(error);
+  if (status !== undefined) {
+    return [408, 425, 429, 500, 502, 503, 504].includes(status);
+  }
+
+  return /econnreset|etimedout|eai_again|socket hang up|network error|fetch failed|temporarily unavailable|service unavailable|resource_exhausted|overloaded|high demand|rate limit/.test(
+    errorText(error)
   );
 }
 
