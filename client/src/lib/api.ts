@@ -1,10 +1,11 @@
-﻿
+
 import { supabase } from "./supabase";
 
 const API_URL = (
-  import.meta.env.PROD
+  import.meta.env.VITE_API_URL?.trim() ||
+  (import.meta.env.PROD
     ? "https://scolar-ai-api.vercel.app/api/v1"
-    : "http://localhost:5000/api/v1"
+    : "http://localhost:5000/api/v1")
 ).replace(/\/+$/, "");
 
 export async function api<T>(
