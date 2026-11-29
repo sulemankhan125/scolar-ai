@@ -402,7 +402,8 @@ export async function startResearchRun(
             const sourceText = paper.sourceUrl
               ? extractedPages.find(page => {
                   try {
-                    return new URL(page.url).href === new URL(paper.sourceUrl!).href;
+                    return new URL(page.requestedUrl).href === new URL(paper.sourceUrl!).href ||
+                      new URL(page.url).href === new URL(paper.sourceUrl!).href;
                   } catch {
                     return page.url === paper.sourceUrl;
                   }
