@@ -341,17 +341,27 @@ export async function startResearchRun(
       ...webResults.slice(0, 2).map(result => result.url)
     ])].slice(0, 5);
 
+    let extractedPages: Awaited<ReturnType<typeof extractWebPages>> = [];
+
     if (urls.length) {
       try {
-        await recordAction(
+        extractedPages = await recordAction(
           runId,
           userId,
           "extract_pages",
           "Keenable Page Extraction",
           `Extracting ${urls.length} source pages`,
           () => extractWebPages(urls),
-          () => `Extracted up to ${urls.length} source pages.`
+          pages => {
+            const successful = pages.filter(page => page.content.length > 0).length;
+            const failed = pages.length - successful;
+            return `Fetched ${successful} pages with content; ${failed} extraction failures.`;
+          }
         );
+
+        for (const page of extractedPages) {
+          if (page.error) errors.push(`Page extraction (${page.url}): ${page.error}`);
+        }
       } catch (error) {
         if (error instanceof RunCancelledError) throw error;
         errors.push(
@@ -388,7 +398,18 @@ export async function startResearchRun(
           "analyse_paper",
           "Google Gemini",
           paper.title.slice(0, 180),
-          () => analyzePaper(paper, query),
+          () => {
+            const sourceText = paper.sourceUrl
+              ? extractedPages.find(page => {
+                  try {
+                    return new URL(page.url).href === new URL(paper.sourceUrl!).href;
+                  } catch {
+                    return page.url === paper.sourceUrl;
+                  }
+                })?.content
+              : undefined;
+            return analyzePaper(paper, query, sourceText);
+          },
           result => `Analysis complete. Relevance: ${result.relevanceScore}/100.`
         );
 
