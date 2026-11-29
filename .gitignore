@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+client/dist/
+server/dist/
+.DS_Store
+
+# Local archive files
+/client/public.zip
+/server/package.zip

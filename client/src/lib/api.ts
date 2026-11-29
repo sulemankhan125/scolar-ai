@@ -1,0 +1,35 @@
+﻿import { supabase } from "./supabase";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1";
+
+export async function api<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  if (!supabase) {
+    throw new Error("Supabase is not configured yet.");
+  }
+
+  const { data: { session } } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new Error("Please sign in to continue.");
+  }
+
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${session.access_token}`,
+      ...options.headers
+    }
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(result.error || `Request failed (${response.status})`);
+  }
+
+  return result as T;
+}
