@@ -81,7 +81,7 @@ npm run build
 
 ## Scheduled Literature Watch
 
-The backend Vercel project is rooted at `server`. Its [Vercel configuration](server/vercel.json) schedules `GET /api/v1/cron/literature-watch` once per day at 06:00 UTC (11:00 Pakistan Standard Time). Vercel Cron sends the configured `CRON_SECRET` as a Bearer token. The endpoint starts research for active topics, skips topics that already have an active run, and records the run trigger as `scheduled`.
+The backend Vercel project is rooted at `server`. Its [Vercel configuration](server/vercel.json) schedules `GET /api/v1/cron/literature-watch` once per day in the 06:00–06:59 UTC window (11:00–11:59 Pakistan Standard Time on Vercel Hobby; Hobby timing is not exact to the minute). Vercel Cron sends the configured `CRON_SECRET` as a Bearer token. The endpoint starts a bounded batch of up to two active topics per daily invocation, skips topics that already have an active run, rotates selected topics by `updated_at`, and records the run trigger as `scheduled`. The backend function is configured for up to 300 seconds; this is still a serverless execution window, not a durable job queue.
 
 Cron jobs run on production deployments. Confirm the cron appears in the Vercel project's Cron Jobs dashboard after deployment and inspect function logs after its first scheduled invocation.
 
