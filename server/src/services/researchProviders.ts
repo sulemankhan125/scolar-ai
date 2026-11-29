@@ -219,6 +219,7 @@ export async function searchWeb(query: string): Promise<WebSearchResult[]> {
 
 export async function extractWebPages(urls: string[]): Promise<Array<{
   url: string;
+  requestedUrl: string;
   title: string;
   content: string;
   error?: string;
@@ -246,6 +247,7 @@ export async function extractWebPages(urls: string[]): Promise<Array<{
     if (result.status === "rejected") {
       return {
         url: requestedUrl,
+        requestedUrl,
         title: requestedUrl,
         content: "",
         error: result.reason instanceof Error ? result.reason.message : "Page extraction failed"
@@ -259,6 +261,7 @@ export async function extractWebPages(urls: string[]): Promise<Array<{
 
     return {
       url: typeof page?.url === "string" ? page.url : requestedUrl,
+      requestedUrl,
       title: typeof page?.title === "string" ? page.title : requestedUrl,
       content: typeof page?.content === "string" ? page.content.slice(0, 12000) : "",
       ...(pageError ? { error: pageError } : {})
