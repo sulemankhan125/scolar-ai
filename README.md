@@ -97,3 +97,4 @@ Cron jobs run on production deployments. Confirm the cron appears in the Vercel 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+video link : https://youtu.be/kXby_Sea0b8
