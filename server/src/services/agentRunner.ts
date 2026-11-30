@@ -1,4 +1,4 @@
-
+﻿
 import { getSupabaseAdmin } from "../lib/supabase.js";
 import {
   discoverPapers,
@@ -73,10 +73,15 @@ async function updateRun(
 ): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from("agent_runs")
-    .update(values)
+    .update({
+      ...values,
+      heartbeat_at: new Date().toISOString()
+    })
     .eq("id", runId);
 
-  if (error) throw new Error(`Could not update agent run: ${error.message}`);
+  if (error) {
+    throw new Error(`Could not update agent run: ${error.message}`);
+  }
 }
 
 async function checkCancellation(runId: string): Promise<void> {
@@ -86,7 +91,9 @@ async function checkCancellation(runId: string): Promise<void> {
     .eq("id", runId)
     .single();
 
-  if (error) throw new Error(`Could not check run status: ${error.message}`);
+  if (error) {
+    throw new Error(`Could not check run status: ${error.message}`);
+  }
 
   if (data.status === "cancel_requested" || data.status === "cancelled") {
     await updateRun(runId, {
@@ -94,8 +101,17 @@ async function checkCancellation(runId: string): Promise<void> {
       current_step: "Cancelled",
       completed_at: new Date().toISOString()
     });
+
     throw new RunCancelledError();
   }
+
+  if (data.status !== "running") {
+    throw new Error(`Research worker stopped: run status is ${data.status}.`);
+  }
+
+  await updateRun(runId, {
+    heartbeat_at: new Date().toISOString()
+  });
 }
 
 async function recordAction<T>(
@@ -245,6 +261,7 @@ async function savePaper(
   return result.data.id;
 }
 
+
 export async function startResearchRun(
   userId: string,
   query: string,
@@ -261,7 +278,13 @@ export async function startResearchRun(
       topic_id: topicId,
       trigger_type: triggerType,
       status: "queued",
-      current_step: "Preparing research"
+      current_step: "Preparing research",
+      checkpoint: {
+        version: 1,
+        phase: "queued",
+        query,
+        topicId
+      }
     })
     .select("id")
     .single();
@@ -280,7 +303,13 @@ export async function startResearchRun(
       status: "running",
       current_step: "Discovering academic papers",
       progress: 5,
-      started_at: new Date().toISOString()
+      started_at: new Date().toISOString(),
+      checkpoint: {
+        version: 1,
+        phase: "discovery_started",
+        query,
+        topicId
+      }
     });
 
     // 1. Discover academic papers.
@@ -298,7 +327,15 @@ export async function startResearchRun(
 
     await updateRun(runId, {
       current_step: "Searching the web with Keenable",
-      progress: 25
+      progress: 25,
+      checkpoint: {
+        version: 1,
+        phase: "discovery_completed",
+        query,
+        topicId,
+        papers: discovery.papers,
+        sourceErrors: discovery.sourceErrors
+      }
     });
 
     // 2. Web search.
@@ -320,10 +357,26 @@ export async function startResearchRun(
       );
     } catch (error) {
       if (error instanceof RunCancelledError) throw error;
+
       errors.push(
-        `Keenable search: ${error instanceof Error ? error.message : "Unknown error"}`
+        `Keenable search: ${
+          error instanceof Error ? error.message : "Unknown error"
+        }`
       );
     }
+
+    await updateRun(runId, {
+      checkpoint: {
+        version: 1,
+        phase: "web_search_completed",
+        query,
+        topicId,
+        papers: discovery.papers,
+        webResults,
+        sourceErrors: discovery.sourceErrors,
+        errors
+      }
+    });
 
     // 3. Extract source pages.
     await updateRun(runId, {
@@ -353,24 +406,47 @@ export async function startResearchRun(
           `Extracting ${urls.length} source pages`,
           () => extractWebPages(urls),
           pages => {
-            const successful = pages.filter(page => page.content.length > 0).length;
+            const successful = pages.filter(
+              page => page.content.length > 0
+            ).length;
+
             const failed = pages.length - successful;
+
             return `Fetched ${successful} pages with content; ${failed} extraction failures.`;
           }
         );
 
         for (const page of extractedPages) {
-          if (page.error) errors.push(`Page extraction (${page.url}): ${page.error}`);
+          if (page.error) {
+            errors.push(`Page extraction (${page.url}): ${page.error}`);
+          }
         }
       } catch (error) {
         if (error instanceof RunCancelledError) throw error;
+
         errors.push(
-          `Keenable extraction: ${error instanceof Error ? error.message : "Unknown error"}`
+          `Keenable extraction: ${
+            error instanceof Error ? error.message : "Unknown error"
+          }`
         );
       }
     }
 
-    // 4. Analyse all discovered papers with bounded concurrency.
+    await updateRun(runId, {
+      checkpoint: {
+        version: 1,
+        phase: "extraction_completed",
+        query,
+        topicId,
+        papers: discovery.papers,
+        webResults,
+        extractedPages,
+        sourceErrors: discovery.sourceErrors,
+        errors
+      }
+    });
+
+    // 4. Analyse discovered papers with bounded concurrency.
     const candidates = discovery.papers;
 
     const analyses = new Map<string, {
@@ -381,7 +457,7 @@ export async function startResearchRun(
     }>();
 
     let completedAnalyses = 0;
-    let progressQueue = Promise.resolve();
+    let progressQueue: Promise<void> = Promise.resolve();
 
     await updateRun(runId, {
       current_step: `Analysing ${candidates.length} papers with Gemini`,
@@ -402,16 +478,22 @@ export async function startResearchRun(
             const sourceText = paper.sourceUrl
               ? extractedPages.find(page => {
                   try {
-                    return new URL(page.requestedUrl).href === new URL(paper.sourceUrl!).href ||
-                      new URL(page.url).href === new URL(paper.sourceUrl!).href;
+                    return (
+                      new URL(page.requestedUrl).href ===
+                        new URL(paper.sourceUrl!).href ||
+                      new URL(page.url).href ===
+                        new URL(paper.sourceUrl!).href
+                    );
                   } catch {
                     return page.url === paper.sourceUrl;
                   }
                 })?.content
               : undefined;
+
             return analyzePaper(paper, query, sourceText);
           },
-          result => `Analysis complete. Relevance: ${result.relevanceScore}/100.`
+          result =>
+            `Analysis complete. Relevance: ${result.relevanceScore}/100.`
         );
 
         analyses.set(paperKey(paper), {
@@ -432,26 +514,55 @@ export async function startResearchRun(
 
       completedAnalyses++;
 
+      const analysisCount = completedAnalyses;
+
       const progress = 45 + Math.round(
-        (completedAnalyses / Math.max(candidates.length, 1)) * 35
+        (analysisCount / Math.max(candidates.length, 1)) * 35
       );
 
-    const analysisCount = completedAnalyses;
-
-progressQueue = progressQueue.then(() =>
-  updateRun(runId, {
-    current_step: `Analysing papers: ${analysisCount}/${candidates.length}`,
-    progress
-  })
-);
+      progressQueue = progressQueue.then(async () => {
+        await updateRun(runId, {
+          current_step: `Analysing papers: ${analysisCount}/${candidates.length}`,
+          progress,
+          checkpoint: {
+            version: 1,
+            phase: "analysis_in_progress",
+            query,
+            topicId,
+            papers: discovery.papers,
+            webResults,
+            extractedPages,
+            analyses: Object.fromEntries(analyses),
+            completedAnalyses: analysisCount,
+            totalAnalyses: candidates.length,
+            sourceErrors: discovery.sourceErrors,
+            errors
+          }
+        });
+      });
 
       await progressQueue;
     });
 
-    // 5. Save discovered papers in parallel batches.
+    await checkCancellation(runId);
+
+    // 5. Save discovered papers.
     await updateRun(runId, {
       current_step: "Saving papers to your library",
-      progress: 85
+      progress: 85,
+      checkpoint: {
+        version: 1,
+        phase: "saving_library",
+        query,
+        topicId,
+        papers: discovery.papers,
+        webResults,
+        extractedPages,
+        analyses: Object.fromEntries(analyses),
+        completedAnalyses,
+        sourceErrors: discovery.sourceErrors,
+        errors
+      }
     });
 
     const saveResult = await recordAction(
@@ -493,16 +604,38 @@ progressQueue = progressQueue.then(() =>
         for (const outcome of saveOutcomes) {
           if ("id" in outcome && outcome.id) {
             ids.push(outcome.id);
-          } else if ("error" in outcome && typeof outcome.error === "string") {
-  errors.push(outcome.error);
-}
+          } else if (
+            "error" in outcome &&
+            typeof outcome.error === "string"
+          ) {
+            errors.push(outcome.error);
+          }
         }
 
-        return { ids, failures: saveOutcomes.length - ids.length };
+        return {
+          ids,
+          failures: saveOutcomes.length - ids.length
+        };
       },
       result =>
         `Saved or updated ${result.ids.length} papers. ${result.failures} save failures.`
     );
+
+    await updateRun(runId, {
+      checkpoint: {
+        version: 1,
+        phase: "saving_completed",
+        query,
+        topicId,
+        papers: discovery.papers,
+        webResults,
+        analyses: Object.fromEntries(analyses),
+        savedPaperIds: saveResult.ids,
+        completedAnalyses,
+        sourceErrors: discovery.sourceErrors,
+        errors
+      }
+    });
 
     // 6. Report actual results.
     const summary =
@@ -521,7 +654,19 @@ progressQueue = progressQueue.then(() =>
       error_message: errors.length
         ? errors.join("\n").slice(0, 5000)
         : null,
-      completed_at: new Date().toISOString()
+      completed_at: new Date().toISOString(),
+      checkpoint: {
+        version: 1,
+        phase: "completed",
+        query,
+        topicId,
+        discovered: discovery.papers.length,
+        saved: saveResult.ids.length,
+        analysed: analyses.size,
+        webResults: webResults.length,
+        savedPaperIds: saveResult.ids,
+        errors
+      }
     });
 
     await db.from("audit_logs").insert({
@@ -556,7 +701,17 @@ progressQueue = progressQueue.then(() =>
       error_message: error instanceof Error
         ? error.message
         : "Unknown agent error",
-      completed_at: new Date().toISOString()
+      completed_at: new Date().toISOString(),
+      checkpoint: {
+        version: 1,
+        phase: cancelled ? "cancelled" : "failed",
+        query,
+        topicId,
+        errors,
+        failureMessage: error instanceof Error
+          ? error.message
+          : "Unknown agent error"
+      }
     });
 
     await db.from("audit_logs").insert({

@@ -38,7 +38,9 @@ router.post("/", async (req: Request, res: Response) => {
       .maybeSingle();
 
     if (error || !topic) {
-      res.status(404).json({ error: "Research topic not found" });
+      res.status(404).json({
+        error: "Research topic not found"
+      });
       return;
     }
   }
@@ -55,19 +57,21 @@ router.post("/", async (req: Request, res: Response) => {
           status: "queued"
         });
       }
-    }
+    },
+    "manual"
   ).catch((error: unknown) => {
     console.error("Research run failed:", error);
 
     if (!res.headersSent) {
       res.status(500).json({
         error: "Could not start research run",
-        message: error instanceof Error ? error.message : "Unknown error"
+        message: error instanceof Error
+          ? error.message
+          : "Unknown error"
       });
     }
   });
 
-  // Keep the serverless invocation alive after the HTTP response.
   waitUntil(runPromise);
 });
 
@@ -75,22 +79,32 @@ router.post("/", async (req: Request, res: Response) => {
 router.get("/", async (req: Request, res: Response) => {
   const { data, error } = await getSupabaseAdmin()
     .from("agent_runs")
-    .select("id,topic_id,trigger_type,status,current_step,progress,summary,error_message,started_at,completed_at,created_at")
+    .select(
+      "id,topic_id,trigger_type,status,current_step,progress,summary,error_message,started_at,completed_at,created_at,heartbeat_at"
+    )
     .eq("user_id", req.userId!)
     .order("created_at", { ascending: false })
     .limit(50);
 
   if (error) {
-    res.status(500).json({ error: "Could not load research runs" });
+    console.error("Could not load research runs:", error.message);
+
+    res.status(500).json({
+      error: "Could not load research runs"
+    });
     return;
   }
 
-  res.json({ runs: data ?? [] });
+  res.json({
+    runs: data ?? []
+  });
 });
 
-// Get a run and its real action history.
+// Get a run, its checkpoint and action history.
 router.get("/:runId", async (req: Request, res: Response) => {
-  const { data: run, error } = await getSupabaseAdmin()
+  const db = getSupabaseAdmin();
+
+  const { data: run, error } = await db
     .from("agent_runs")
     .select("*")
     .eq("id", req.params.runId)
@@ -98,26 +112,37 @@ router.get("/:runId", async (req: Request, res: Response) => {
     .maybeSingle();
 
   if (error || !run) {
-    res.status(404).json({ error: "Research run not found" });
+    res.status(404).json({
+      error: "Research run not found"
+    });
     return;
   }
 
-  const { data: actions, error: actionsError } = await getSupabaseAdmin()
+  const { data: actions, error: actionsError } = await db
     .from("agent_actions")
-    .select("id,step,tool_name,status,input_summary,output_summary,evidence,duration_ms,created_at")
+    .select(
+      "id,step,tool_name,status,input_summary,output_summary,evidence,duration_ms,created_at"
+    )
     .eq("run_id", run.id)
     .eq("user_id", req.userId!)
     .order("created_at", { ascending: true });
 
   if (actionsError) {
-    res.status(500).json({ error: "Could not load action history" });
+    console.error("Could not load action history:", actionsError.message);
+
+    res.status(500).json({
+      error: "Could not load action history"
+    });
     return;
   }
 
-  res.json({ run, actions: actions ?? [] });
+  res.json({
+    run,
+    actions: actions ?? []
+  });
 });
 
-// Kill switch: request cancellation of an active run.
+// Request cancellation of an active run.
 router.post("/:runId/cancel", async (req: Request, res: Response) => {
   const db = getSupabaseAdmin();
 
@@ -129,7 +154,18 @@ router.post("/:runId/cancel", async (req: Request, res: Response) => {
     .maybeSingle();
 
   if (lookupError || !run) {
-    res.status(404).json({ error: "Research run not found" });
+    res.status(404).json({
+      error: "Research run not found"
+    });
+    return;
+  }
+
+  if (run.status === "cancel_requested") {
+    res.json({
+      message: "Cancellation has already been requested.",
+      runId: run.id,
+      status: run.status
+    });
     return;
   }
 
@@ -141,27 +177,49 @@ router.post("/:runId/cancel", async (req: Request, res: Response) => {
     return;
   }
 
-  const { error } = await db
+  const { data: updatedRun, error: updateError } = await db
     .from("agent_runs")
     .update({
       status: "cancel_requested",
-      current_step: "Cancellation requested"
+      current_step: "Cancellation requested",
+      heartbeat_at: new Date().toISOString()
     })
     .eq("id", run.id)
     .eq("user_id", req.userId!)
-    .in("status", ["queued", "running"]);
+    .in("status", ["queued", "running"])
+    .select("id,status")
+    .maybeSingle();
 
-  if (error) {
-    res.status(500).json({ error: "Could not request cancellation" });
+  if (updateError) {
+    console.error("Cancellation update failed:", updateError.message);
+
+    res.status(500).json({
+      error: "Could not request cancellation"
+    });
     return;
   }
 
-  await db.from("audit_logs").insert({
-    user_id: req.userId!,
-    run_id: run.id,
-    event_type: "kill_switch_activated",
-    details: { requested_at: new Date().toISOString() }
-  });
+  if (!updatedRun) {
+    res.status(409).json({
+      error: "Run status changed. Refresh and try again."
+    });
+    return;
+  }
+
+  const { error: auditError } = await db
+    .from("audit_logs")
+    .insert({
+      user_id: req.userId!,
+      run_id: run.id,
+      event_type: "kill_switch_activated",
+      details: {
+        requested_at: new Date().toISOString()
+      }
+    });
+
+  if (auditError) {
+    console.error("Cancellation audit log failed:", auditError.message);
+  }
 
   res.json({
     message: "Cancellation requested. The agent will stop at its next safety checkpoint.",

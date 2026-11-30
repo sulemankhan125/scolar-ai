@@ -1,3 +1,4 @@
+﻿
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { env, requireEnv } from "../config/env.js";
@@ -50,32 +51,60 @@ function parseJson(text: string): unknown {
 
 export function describeGeminiError(error: unknown): string {
   const status = getGeminiErrorStatus(error);
+
   const value = error && typeof error === "object"
-    ? error as { message?: string; status?: string; error?: { message?: string } }
+    ? error as {
+        message?: string;
+        status?: string;
+        error?: { message?: string };
+      }
     : undefined;
-  const raw = [value?.message, value?.error?.message, value?.status]
-    .filter(Boolean).join(" ").slice(0, 700);
+
+  const raw = [
+    value?.message,
+    value?.error?.message,
+    value?.status
+  ].filter(Boolean).join(" ").slice(0, 700);
+
   const lower = raw.toLowerCase();
 
-  if (status === 401 || status === 403 || /api key|api_key_invalid|permission denied|unauthenticated/.test(lower)) {
+  if (
+    status === 401 ||
+    status === 403 ||
+    /api key|api_key_invalid|permission denied|unauthenticated/.test(lower)
+  ) {
     return "Gemini authentication/permission failed. Verify GEMINI_API_KEY and that the key has access to the configured model.";
   }
-  if (status === 429 || /quota|resource_exhausted|rate limit/.test(lower)) {
+
+  if (
+    status === 429 ||
+    /quota|resource_exhausted|rate limit/.test(lower)
+  ) {
     return "Gemini quota or rate limit reached. Wait for quota reset or review the API project's billing and request limits.";
   }
-  if (status === 404 || /model.*not found|not supported for generatecontent/.test(lower)) {
+
+  if (
+    status === 404 ||
+    /model.*not found|not supported for generatecontent/.test(lower)
+  ) {
     return `Gemini model "${env.GEMINI_MODEL}" was not found or is not available to this API key. Verify GEMINI_MODEL in the backend deployment.`;
   }
+
   if (status === 400) {
     return `Gemini rejected the request (400). Check model compatibility and request format. ${raw}`.trim();
   }
+
   if (status && status >= 500) {
     return `Gemini service error (${status}). The request was retried; try again later.`;
   }
+
   if (/timeout|timed out|fetch failed|econnreset|socket hang up/.test(lower)) {
     return "Gemini network request failed after retrying. Check provider connectivity and retry the research run.";
   }
-  return raw || (error instanceof Error ? error.message : "Unknown Gemini error");
+
+  return raw || (
+    error instanceof Error ? error.message : "Unknown Gemini error"
+  );
 }
 
 async function generateJson(prompt: string): Promise<unknown> {
@@ -152,9 +181,17 @@ JSON schema:
 
   const result = await generateJson(prompt);
   const parsed = analysisSchema.safeParse(result);
+
   if (!parsed.success) {
-    throw new Error(`Gemini returned an invalid analysis structure: ${parsed.error.issues.slice(0, 4).map(issue => issue.path.join(".") + " " + issue.message).join("; ")}`);
+    throw new Error(
+      `Gemini returned an invalid analysis structure: ${
+        parsed.error.issues.slice(0, 4)
+          .map(issue => issue.path.join(".") + " " + issue.message)
+          .join("; ")
+      }`
+    );
   }
+
   return parsed.data;
 }
 
@@ -188,8 +225,16 @@ Return JSON only:
 
   const result = await generateJson(prompt);
   const parsed = briefSchema.safeParse(result);
+
   if (!parsed.success) {
-    throw new Error(`Gemini returned an invalid reading brief: ${parsed.error.issues.slice(0, 4).map(issue => issue.path.join(".") + " " + issue.message).join("; ")}`);
+    throw new Error(
+      `Gemini returned an invalid reading brief: ${
+        parsed.error.issues.slice(0, 4)
+          .map(issue => issue.path.join(".") + " " + issue.message)
+          .join("; ")
+      }`
+    );
   }
+
   return parsed.data;
 }
