@@ -106,18 +106,29 @@ export function describeGeminiError(error: unknown): string {
     error instanceof Error ? error.message : "Unknown Gemini error"
   );
 }
-
-async function generateJson(prompt: string): Promise<unknown> {
+async function generateJson(
+  prompt: string,
+  signal?: AbortSignal
+): Promise<unknown> {
   try {
     return await withGeminiRetry(async () => {
+      if (signal?.aborted) {
+        throw new Error("Research run cancelled by user.");
+      }
+
       const response = await getGemini().models.generateContent({
         model: env.GEMINI_MODEL,
         contents: prompt,
         config: {
           responseMimeType: "application/json",
-          temperature: 0.2
+          temperature: 0.2,
+          abortSignal: signal
         }
       });
+
+      if (signal?.aborted) {
+        throw new Error("Research run cancelled by user.");
+      }
 
       if (!response.text?.trim()) {
         throw new Error("Gemini returned an empty response. No analysis was saved.");
@@ -126,6 +137,10 @@ async function generateJson(prompt: string): Promise<unknown> {
       return parseJson(response.text);
     });
   } catch (error) {
+    if (signal?.aborted) {
+      throw new Error("Research run cancelled by user.");
+    }
+
     throw new Error(describeGeminiError(error), { cause: error });
   }
 }
@@ -133,7 +148,8 @@ async function generateJson(prompt: string): Promise<unknown> {
 export async function analyzePaper(
   paper: ResearchPaper,
   researchGoal: string,
-  extractedText?: string
+  extractedText?: string,
+  signal?: AbortSignal
 ): Promise<PaperAnalysis> {
   const evidence = [
     `Title: ${paper.title}`,
@@ -179,7 +195,7 @@ JSON schema:
 }
 `;
 
-  const result = await generateJson(prompt);
+  const result = await generateJson(prompt, signal);
   const parsed = analysisSchema.safeParse(result);
 
   if (!parsed.success) {

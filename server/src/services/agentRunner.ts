@@ -113,7 +113,44 @@ async function checkCancellation(runId: string): Promise<void> {
     heartbeat_at: new Date().toISOString()
   });
 }
+function startCancellationMonitor(
+  runId: string,
+  controller: AbortController
+): () => void {
+  let checking = false;
 
+  const timer = setInterval(async () => {
+    if (checking || controller.signal.aborted) return;
+
+    checking = true;
+
+    try {
+      const { data, error } = await getSupabaseAdmin()
+        .from("agent_runs")
+        .select("status")
+        .eq("id", runId)
+        .single();
+
+      if (error) {
+        console.error("Cancellation monitor:", error.message);
+        return;
+      }
+
+      if (
+        data.status === "cancel_requested" ||
+        data.status === "cancelled"
+      ) {
+        controller.abort();
+      }
+    } catch (error) {
+      console.error("Cancellation monitor failed:", error);
+    } finally {
+      checking = false;
+    }
+  }, 1000);
+
+  return () => clearInterval(timer);
+}
 async function recordAction<T>(
   runId: string,
   userId: string,
@@ -296,7 +333,13 @@ export async function startResearchRun(
   const runId: string = run.id;
   onCreated?.(runId);
 
-  const errors: string[] = [];
+ const errors: string[] = [];
+
+const cancellationController = new AbortController();
+const stopCancellationMonitor = startCancellationMonitor(
+  runId,
+  cancellationController
+);
 
   try {
     await updateRun(runId, {
@@ -468,58 +511,67 @@ export async function startResearchRun(
       await checkCancellation(runId);
 
       try {
-        const analysis = await recordAction(
-          runId,
-          userId,
-          "analyse_paper",
-          "Google Gemini",
-          paper.title.slice(0, 180),
-          () => {
-            const sourceText = paper.sourceUrl
-              ? extractedPages.find(page => {
-                  try {
-                    return (
-                      new URL(page.requestedUrl).href ===
-                        new URL(paper.sourceUrl!).href ||
-                      new URL(page.url).href ===
-                        new URL(paper.sourceUrl!).href
-                    );
-                  } catch {
-                    return page.url === paper.sourceUrl;
-                  }
-                })?.content
-              : undefined;
+  const analysis = await recordAction(
+    runId,
+    userId,
+    "analyse_paper",
+    "Google Gemini",
+    paper.title.slice(0, 180),
+    () => {
+      const sourceText = paper.sourceUrl
+        ? extractedPages.find(page => {
+            try {
+              return (
+                new URL(page.requestedUrl).href ===
+                  new URL(paper.sourceUrl!).href ||
+                new URL(page.url).href ===
+                  new URL(paper.sourceUrl!).href
+              );
+            } catch {
+              return page.url === paper.sourceUrl;
+            }
+          })?.content
+        : undefined;
 
-            return analyzePaper(paper, query, sourceText);
-          },
-          result =>
-            `Analysis complete. Relevance: ${result.relevanceScore}/100.`
-        );
-
-        analyses.set(paperKey(paper), {
-          summary: analysis.summary,
-          keyFindings: analysis.keyFindings,
-          limitations: analysis.limitations,
-          relevanceScore: analysis.relevanceScore
-        });
-      } catch (error) {
-        if (error instanceof RunCancelledError) throw error;
-
-        errors.push(
-          `Gemini analysis for "${paper.title}": ${
-            error instanceof Error ? error.message : "Unknown error"
-          }`
-        );
-      }
-
-      completedAnalyses++;
-
-      const analysisCount = completedAnalyses;
-
-      const progress = 45 + Math.round(
-        (analysisCount / Math.max(candidates.length, 1)) * 35
+      return analyzePaper(
+        paper,
+        query,
+        sourceText,
+        cancellationController.signal
       );
+    },
+    result =>
+      `Analysis complete. Relevance: ${result.relevanceScore}/100.`
+  );
 
+  analyses.set(paperKey(paper), {
+    summary: analysis.summary,
+    keyFindings: analysis.keyFindings,
+    limitations: analysis.limitations,
+    relevanceScore: analysis.relevanceScore
+  });
+} catch (error) {
+  if (
+    error instanceof RunCancelledError ||
+    cancellationController.signal.aborted
+  ) {
+    throw new RunCancelledError();
+  }
+
+  errors.push(
+    `Gemini analysis for "${paper.title}": ${
+      error instanceof Error ? error.message : "Unknown error"
+    }`
+  );
+}
+
+completedAnalyses++;
+
+const analysisCount = completedAnalyses;
+
+const progress = 45 + Math.round(
+  (analysisCount / Math.max(candidates.length, 1)) * 35
+);
       progressQueue = progressQueue.then(async () => {
         await updateRun(runId, {
           current_step: `Analysing papers: ${analysisCount}/${candidates.length}`,
@@ -693,7 +745,9 @@ export async function startResearchRun(
       errors
     };
   } catch (error) {
-    const cancelled = error instanceof RunCancelledError;
+    const cancelled =
+      error instanceof RunCancelledError ||
+      cancellationController.signal.aborted;
 
     await updateRun(runId, {
       status: cancelled ? "cancelled" : "failed",
@@ -728,5 +782,7 @@ export async function startResearchRun(
     });
 
     throw error;
+  } finally {
+    stopCancellationMonitor();
   }
 }
