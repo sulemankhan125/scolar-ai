@@ -11,6 +11,7 @@ import briefsRoutes from "./routes/briefs.js";
 import cronRoutes from "./routes/cron.js";
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.disable("x-powered-by");
 app.use(helmet());
@@ -83,3 +84,4 @@ app.use(
 );
 
 export default app;
+
