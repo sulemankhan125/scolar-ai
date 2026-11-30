@@ -1,7 +1,7 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle, BookOpen, CheckCircle2, ExternalLink, FileText,
-  LoaderCircle, RefreshCw, Search, Trash2, X
+  LoaderCircle, Copy, RefreshCw, Search, Trash2, X
 } from "lucide-react";
 import { api } from "../lib/api";
 import "./ResearchLibrary.css";
@@ -27,6 +27,17 @@ type Paper = {
 };
 
 const statuses = ["all", "discovered", "saved", "reading", "read", "archived"];
+
+function formatCitation(paper: Paper) {
+  const year = paper.publication_year ??
+    (paper.publication_date ? new Date(paper.publication_date).getFullYear() : "n.d.");
+  const authors = paper.authors?.join(", ") || "Authors unavailable";
+  const doi = paper.doi
+    ? `https://doi.org/${paper.doi.replace(/^https?:\/\/doi.org\//i, "")}`
+    : paper.source_url || "";
+
+  return `${authors} (${year}). ${paper.title}. ${paper.venue || ""} ${doi}`.trim();
+}
 
 function formatDate(value?: string | null) {
   if (!value) return "Date unavailable";
@@ -102,6 +113,16 @@ export default function ResearchLibrary() {
       setError(err instanceof Error ? err.message : "Could not update paper.");
     } finally {
       setUpdating("");
+    }
+  }
+
+  async function copyCitation(paper: Paper) {
+    try {
+      await navigator.clipboard.writeText(formatCitation(paper));
+      setError("");
+      setMessage("Citation copied to clipboard.");
+    } catch {
+      setError("Could not copy citation. Please check clipboard permissions.");
     }
   }
 
@@ -187,6 +208,12 @@ export default function ResearchLibrary() {
                   {paper.relevance_score != null && <span>{paper.relevance_score}% relevance</span>}
                 </div>
               </div>
+                <div className="rl-quick-actions">
+                  <button onClick={() => setSelected(paper)}>View details</button>
+                  <button onClick={() => void copyCitation(paper)}><Copy size={14} /> Copy citation</button>
+                  {paper.pdf_url && <a href={paper.pdf_url} target="_blank" rel="noreferrer">Open PDF <ExternalLink size={13} /></a>}
+                  {!paper.pdf_url && paper.source_url && <a href={paper.source_url} target="_blank" rel="noreferrer">Open source <ExternalLink size={13} /></a>}
+                </div>
               <div className="rl-paper-actions">
                 <select aria-label={`Status for ${paper.title}`} value={paper.status} disabled={updating === paper.id} onChange={e => void updateStatus(paper, e.target.value as Paper["status"])}>
                   {statuses.filter(s => s !== "all").map(status => <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>)}
@@ -223,6 +250,7 @@ export default function ResearchLibrary() {
             <div className="rl-detail-footer">
               {selected.source_url && <a href={selected.source_url} target="_blank" rel="noreferrer">Open source <ExternalLink size={14} /></a>}
               {selected.pdf_url && <a href={selected.pdf_url} target="_blank" rel="noreferrer">Open PDF <ExternalLink size={14} /></a>}
+              <button className="rl-citation-button" onClick={() => void copyCitation(selected)}><Copy size={14} /> Copy citation</button>
               {selected.doi && <span>DOI: {selected.doi}</span>}
             </div>
             <button className="rl-close-button" onClick={() => setSelected(null)}>Close details</button>

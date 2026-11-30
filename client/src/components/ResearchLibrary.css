@@ -49,3 +49,9 @@
 .rl-detail-footer a { display:inline-flex; align-items:center; gap:5px; color:#596ac0; text-decoration:none; font-weight:650; }
 .rl-close-button { width:100%; margin-top:12px; }
 @media(max-width:700px) { .rl-heading { flex-direction:column; } .rl-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .rl-toolbar { flex-direction:column; } .rl-paper { flex-wrap:wrap; } .rl-paper-actions { width:100%; padding-left:53px; } .rl-paper-actions select { flex:1; } .rl-detail { padding:20px; } }
+
+.rl-quick-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }
+.rl-quick-actions button,.rl-quick-actions a,.rl-citation-button { display:inline-flex; align-items:center; gap:6px; padding:7px 10px; border:1px solid var(--border,#e8eaf0); border-radius:8px; background:var(--surface,#fff); color:var(--text,#39415a); font:600 12px inherit; text-decoration:none; cursor:pointer; }
+.rl-quick-actions button:hover,.rl-quick-actions a:hover,.rl-citation-button:hover { border-color:#8792d4; color:#596ac0; }
+.rl-citation-button { margin:8px 0; }
+@media(max-width:700px) { .rl-quick-actions { padding-left:0; } }

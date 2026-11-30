@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity, AlertCircle, CheckCircle2, Clock3, LoaderCircle,
   PauseCircle, RefreshCw, ShieldCheck, XCircle
@@ -92,25 +92,41 @@ export default function AgentActivity() {
     }
   }, []);
 
+  const detailRequest = useRef(0);
+
   const loadDetail = useCallback(async (runId: string, quiet = false) => {
+    const requestId = ++detailRequest.current;
+
     if (!runId) {
       setSelectedRun(null);
       setActions([]);
+      setDetailLoading(false);
       return;
     }
 
-    if (!quiet) setDetailLoading(true);
+    if (!quiet) {
+      setDetailLoading(true);
+      setSelectedRun(null);
+    }
 
     try {
       const result = await api<{ run: ResearchRun; actions: AgentAction[] }>(
         `/research-runs/${runId}`
       );
+
+      if (requestId !== detailRequest.current) return;
+
       setSelectedRun(result.run);
       setActions(result.actions ?? []);
+      setError("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load run details.");
+      if (requestId === detailRequest.current) {
+        setError(err instanceof Error ? err.message : "Could not load run details.");
+      }
     } finally {
-      setDetailLoading(false);
+      if (requestId === detailRequest.current) {
+        setDetailLoading(false);
+      }
     }
   }, []);
 
@@ -158,7 +174,13 @@ export default function AgentActivity() {
 
   const activeCount = runs.filter(run => activeStatuses.includes(run.status)).length;
   const partialCount = runs.filter(run => run.status === "completed" && Boolean(run.error_message)).length;
-  const progress = Math.max(0, Math.min(100, Number(selectedRun?.progress ?? 0)));
+  const hasProgress =
+    selectedRun?.progress != null &&
+    Number.isFinite(Number(selectedRun.progress));
+
+  const progress = hasProgress
+    ? Math.max(0, Math.min(100, Number(selectedRun?.progress)))
+    : 0;
   const selectedHasIssues = selectedRun?.status === "completed" && Boolean(selectedRun.error_message);
 
   return (
@@ -198,7 +220,7 @@ export default function AgentActivity() {
           </div>
 
           {loading ? (
-            <div className="aa-state"><LoaderCircle className="aa-spin" size={22} />Loading research runs…</div>
+            <div className="aa-state"><LoaderCircle className="aa-spin" size={22} />Loading research runs...</div>
           ) : runs.length === 0 ? (
             <div className="aa-empty">
               <div className="aa-empty-icon"><Activity size={23} /></div>
@@ -233,7 +255,7 @@ export default function AgentActivity() {
               <p>Select a research run to inspect its progress and recorded actions.</p>
             </div>
           ) : detailLoading && !selectedRun ? (
-            <div className="aa-state"><LoaderCircle className="aa-spin" size={22} />Loading run details…</div>
+            <div className="aa-state"><LoaderCircle className="aa-spin" size={22} />Loading run details...</div>
           ) : selectedRun ? (
             <>
               <div className="aa-panel-heading">
@@ -285,7 +307,7 @@ export default function AgentActivity() {
 
               {actions.length === 0 ? (
                 <div className="aa-no-actions">
-                  {detailLoading ? "Refreshing action history…" : "No actions have been recorded for this run yet."}
+                  {detailLoading ? "Refreshing action history..." : "No actions have been recorded for this run yet."}
                 </div>
               ) : (
                 <div className="aa-action-list">
