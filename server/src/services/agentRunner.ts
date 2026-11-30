@@ -1,4 +1,4 @@
-﻿
+
 import { getSupabaseAdmin } from "../lib/supabase.js";
 import {
   discoverPapers,
@@ -455,7 +455,15 @@ const stopCancellationMonitor = startCancellationMonitor(
 
             const failed = pages.length - successful;
 
-            return `Fetched ${successful} pages with content; ${failed} extraction failures.`;
+            const hiddenContentWarnings = pages.filter(
+              page => page.removedHiddenContent
+            ).length;
+
+            const invisibleCharacterWarnings = pages.filter(
+              page => page.removedInvisibleCharacters
+            ).length;
+
+            return `Fetched ${successful} pages with content; ${failed} extraction failures; ${hiddenContentWarnings} pages had hidden content removed; ${invisibleCharacterWarnings} pages had invisible characters removed.`;
           }
         );
 

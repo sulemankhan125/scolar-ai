@@ -2,6 +2,7 @@
 import { XMLParser } from "fast-xml-parser";
 import { Keenable } from "keenable";
 import { env } from "../config/env.js";
+import { sanitizeResearchPage } from "./researchPageSanitizer.js";
 
 export interface ResearchPaper {
   title: string;
@@ -379,6 +380,8 @@ export async function extractWebPages(
   requestedUrl: string;
   title: string;
   content: string;
+  removedHiddenContent: boolean;
+  removedInvisibleCharacters: boolean;
   error?: string;
 }>> {
   const safeUrls = [...new Set(urls)]
@@ -419,6 +422,8 @@ export async function extractWebPages(
         requestedUrl,
         title: requestedUrl,
         content: "",
+        removedHiddenContent: false,
+        removedInvisibleCharacters: false,
         error: describeKeenableError(result.reason)
       };
     }
@@ -430,6 +435,12 @@ export async function extractWebPages(
         ? page.error
         : page?.error?.message;
 
+    const sanitized = sanitizeResearchPage(
+      typeof page?.content === "string"
+        ? page.content.slice(0, 12000)
+        : ""
+    );
+
     return {
       url:
         typeof page?.url === "string"
@@ -440,10 +451,10 @@ export async function extractWebPages(
         typeof page?.title === "string"
           ? page.title
           : requestedUrl,
-      content:
-        typeof page?.content === "string"
-          ? page.content.slice(0, 12000)
-          : "",
+      content: sanitized.text,
+      removedHiddenContent: sanitized.removedHiddenContent,
+      removedInvisibleCharacters:
+        sanitized.removedInvisibleCharacters,
       ...(pageError ? { error: pageError } : {})
     };
   });
