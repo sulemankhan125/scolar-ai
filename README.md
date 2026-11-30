@@ -97,4 +97,7 @@ Cron jobs run on production deployments. Confirm the cron appears in the Vercel 
 ## License
 
 MIT. See [LICENSE](LICENSE).
-video link : https://youtu.be/kXby_Sea0b8
+**youtube video link :**
+https://youtu.be/nYw7n4LSLL8
+**Note**
+During this demonstration, the system successfully executed the overall research workflow. One analysis step encountered a temporary limitation due to the Gemini API free-tier quota being reached. The remaining workflow continued to operate as expected, demonstrating the successful functionality of the implemented system. This limitation is related to API usage availability rather than the overall system functionality.
